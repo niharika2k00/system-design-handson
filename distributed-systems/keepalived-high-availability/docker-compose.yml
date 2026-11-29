@@ -1,0 +1,59 @@
+services:
+  node1:
+    build: .
+    container_name: keepalived-master
+    hostname: node1
+    environment:
+      - NODE_ID=NODE-1
+      - NODE_TYPE=MASTER
+    volumes:
+      - ./keepalived-master.conf:/etc/keepalived/keepalived.conf
+    networks:
+      vip_network:
+        ipv4_address: 192.168.100.10
+    # keepalived needs to add/remove IPs and send raw VRRP packets
+    cap_add:
+      - NET_ADMIN
+      - NET_BROADCAST
+      - NET_RAW
+    privileged: true
+
+  node2:
+    build: .
+    container_name: keepalived-backup
+    hostname: node2
+    environment:
+      - NODE_ID=NODE-2
+      - NODE_TYPE=BACKUP
+    volumes:
+      - ./keepalived-backup.conf:/etc/keepalived/keepalived.conf
+    networks:
+      vip_network:
+        ipv4_address: 192.168.100.20
+    cap_add:
+      - NET_ADMIN
+      - NET_BROADCAST
+      - NET_RAW
+    privileged: true
+
+  client:
+    image: nginx:alpine
+    container_name: keepalived-client
+    hostname: client
+    ports:
+      - "8080:80" # Mac localhost:8080 → nginx container port 80
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      vip_network:
+        ipv4_address: 192.168.100.50 # nginx container's IP on the Docker network
+    depends_on:
+      - node1
+      - node2
+
+networks:
+  vip_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 192.168.100.0/24
