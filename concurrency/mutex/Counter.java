@@ -13,7 +13,7 @@ public class Counter {
     // Two threads can read the same value (e.g. 5) and both write 6. Both threads incremented, so count should be 7, but it's 6. B overwrote A's result.
     // This is a lost update, caused by a race condition: the result depends on which thread happens to run when.
     // Sample broken output (changes every run): expected=400000 actual=113242 lost=286758
-    // TODO: protect this critical section (try synchronized, ReentrantLock, AtomicInteger)
+    // TODO: protect this critical section using pessimistic locking (try synchronized, ReentrantLock, AtomicInteger)
     static void increment() {
         count++; // read -> add -> write: 3 steps, not atomic
     }
@@ -80,4 +80,8 @@ Throwable
         └── ...
 
 Both extend Exception, but they sit on different branches. IllegalArgumentException is not an InterruptedException, so that catch never matches.
+
+
+
+
 */

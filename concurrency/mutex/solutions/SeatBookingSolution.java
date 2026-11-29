@@ -129,3 +129,9 @@ public class SeatBookingSolution {
 }
 
 // Both (InterruptedException, IllegalArgumentException) exceptions are handled in catch separately. Instead can use parent Exception class to handle everything
+
+/*
+  Why only about 100 of the 500 users get BOOKED in naive mode (the rest get SEAT_TAKEN) ??
+
+  every user does check, sleep(2), then write, and a seat only looks taken after the first write on it lands (~7ms). Starting 500 threads takes ~30ms, so only the first ~100 threads run their check before that write and all pass, while later threads see an owner and return SEAT_TAKEN without sleeping. The exact number changes every run (41, 54, 92, 105...). A longer sleep widens the gap: with sleep(100) all 500 users got BOOKED, so the slower the real payment call, the more double bookings.
+ */
