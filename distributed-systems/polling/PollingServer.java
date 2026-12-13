@@ -19,7 +19,7 @@ public class PollingServer {
 
     // latest event; every read and write happens inside synchronized (lock)
     static final Object lock = new Object();
-    static int version = 0;
+    static int version = 0; // counter of how many events have been published to far
     static long publishedAt = 0;
     static String message = "none";
 
@@ -29,7 +29,7 @@ public class PollingServer {
     static void publish(String newMessage) {
         synchronized (lock) {
             version++;
-            publishedAt = System.currentTimeMillis();
+            publishedAt = System.currentTimeMillis(); // epoch milliseconds
             message = newMessage;
             lock.notifyAll(); // wake every long-poll request that is waiting
         }
@@ -47,14 +47,16 @@ public class PollingServer {
         synchronized (lock) {
             body = latestEvent();
         }
+
         System.out.println("short poll #" + requestNo + " -> " + body);
-        reply(exchange, 200, body);
+        send(exchange, 200, body);
     }
 
     // Long polling: the request thread waits until there is an event newer than `since`
     static void handleLong(HttpExchange exchange) throws IOException {
         int requestNo = longRequests.incrementAndGet();
-        int since = sinceParam(exchange);
+        String query = exchange.getRequestURI().getQuery(); // since=N from the URL
+        int since = query == null ? 0 : Integer.parseInt(query.split("=")[1]);
         String body = null;
 
         synchronized (lock) {
@@ -69,45 +71,42 @@ public class PollingServer {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
+
             if (version > since)
                 body = latestEvent();
         }
 
         if (body == null) {
             System.out.println("long poll #" + requestNo + " (since=" + since + ") -> timeout, 204");
-            reply(exchange, 204, "");
+            send(exchange, 204, "");
             return;
         }
         System.out.println("long poll #" + requestNo + " (since=" + since + ") -> " + body);
-        reply(exchange, 200, body);
+        send(exchange, 200, body);
     }
 
-    static int sinceParam(HttpExchange exchange) {
-        String query = exchange.getRequestURI().getQuery(); // e.g. "since=3"
-        return query == null ? 0 : Integer.parseInt(query.split("=")[1]);
-    }
-
-    static void reply(HttpExchange exchange, int status, String body) throws IOException {
+    static void send(HttpExchange exchange, int status, String body) throws IOException {
         if (status == 204) {
             exchange.sendResponseHeaders(204, -1); // -1 = no body
             exchange.close();
             return;
         }
+
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         exchange.sendResponseHeaders(status, bytes.length);
-        try (OutputStream out = exchange.getResponseBody()) {
-            out.write(bytes);
-        }
+
+        OutputStream os = exchange.getResponseBody();
+        os.write(bytes);
+        os.close();
     }
 
     public static void main(String[] args) throws IOException, InterruptedException {
         HttpServer server = HttpServer.create(new InetSocketAddress(PORT), 0);
         server.createContext("/short", PollingServer::handleShort);
         server.createContext("/long", PollingServer::handleLong);
-        // default executor has 1 thread: one waiting long poll would block every other request
-        server.setExecutor(Executors.newCachedThreadPool());
+        server.setExecutor(Executors.newCachedThreadPool()); // default executor has 1 thread: one waiting long poll would block every other request
         server.start();
-        System.out.println("server on http://localhost:" + PORT + ", new event every " + EVENT_EVERY_MS / 1000 + "s");
+        System.out.println("server on http://localhost:" + PORT + ", new event every " + EVENT_EVERY_MS / 1000 + "s"); // event published at t=7.0s
 
         for (int i = 1;; i++) {
             Thread.sleep(EVENT_EVERY_MS);
